@@ -9,32 +9,30 @@
     background-color: #000000;
     color: #00ff00;
     font-family: monospace;
-    font-size: 13px;
-    margin: 4px;
+    font-size: 14px;
+    margin: 6px;
     padding: 0;
   }
   #screen {
     white-space: pre-wrap;
     word-wrap: break-word;
-    margin-bottom: 8px;
-    line-height: 1.3;
+    margin-bottom: 10px;
+    line-height: 1.35;
   }
   .err { color: #ff5555; }
   .sys { color: #55ffff; }
-  form {
-    display: flex;
-    gap: 4px;
+  .bar {
     border-top: 1px solid #005500;
-    padding-top: 6px;
+    padding-top: 8px;
   }
   input[type="text"] {
-    flex: 1;
+    width: 65%;
     background: #001100;
     color: #00ff00;
     border: 1px solid #00ff00;
     font-family: monospace;
     font-size: 14px;
-    padding: 4px;
+    padding: 5px;
   }
   button {
     background: #003300;
@@ -42,37 +40,38 @@
     border: 1px solid #00ff00;
     font-family: monospace;
     font-weight: bold;
-    padding: 4px 10px;
+    padding: 5px 10px;
+    cursor: pointer;
   }
 </style>
 </head>
 <body>
 
-<div id="screen">NetTerm Serverless v3.0 [GitHub Pages]
-Работает без Node.js! Введите 'help'.
+<div id="screen">NetTerm Serverless v3.2 [Ready]
+Введите 'help' для списка команд.
 </div>
 
-<form id="cmdForm" onsubmit="runCmd(event)">
-  <input type="text" id="cmdInput" placeholder="Команда..." autocomplete="off" autocapitalize="off">
-  <button type="submit">RUN</button>
+<div class="bar">
+  <input type="text" id="cmdInput" placeholder="Команда..." onkeydown="if(event.keyCode===13) runCmd();">
+  <button type="button" onclick="runCmd()">RUN</button>
   <button type="button" onclick="stopMonitor()">STOP</button>
-</form>
+</div>
 
 <script>
 var screenEl = document.getElementById('screen');
 var inputEl = document.getElementById('cmdInput');
 
-var cloudRepo = '';   // Например: "username/repo"
-var cloudCustom = ''; // Если указан свой URL
+var cloudRepo = '';
+var cloudCustom = '';
 var currentDir = '';
 var monitorTimer = null;
 
 function print(text, cls) {
   var div = document.createElement('div');
   if (cls) div.className = cls;
-  div.textContent = text;
+  div.appendChild(document.createTextNode(text));
   screenEl.appendChild(div);
-  while (screenEl.childNodes.length > 70) {
+  while (screenEl.childNodes.length > 80) {
     screenEl.removeChild(screenEl.firstChild);
   }
   window.scrollTo(0, document.body.scrollHeight);
@@ -90,9 +89,8 @@ function stopMonitor() {
   }
 }
 
-function runCmd(e) {
-  if (e) e.preventDefault();
-  var raw = inputEl.value.trim();
+function runCmd() {
+  var raw = inputEl.value.replace(/^\s+|\s+$/g, '');
   inputEl.value = '';
   if (!raw) return;
 
@@ -112,9 +110,8 @@ function runCmd(e) {
   } else if (lower === 'clear') {
     clearScreen();
   } else if (lower.indexOf('open cloud ') === 0) {
-    var arg = raw.substring(11).trim().replace(/\/$/, '');
+    var arg = raw.substring(11).replace(/^\s+|\s+$/g, '').replace(/\/$/, '');
     currentDir = '';
-    // Проверяем, ссылка ли это на GitHub (например https://github.com или user/repo)
     var ghMatch = arg.match(/github\.com\/([^\/]+\/[^\/]+)/i);
     if (ghMatch) {
       cloudRepo = ghMatch[1].replace(/\.git$/, '');
@@ -133,13 +130,17 @@ function runCmd(e) {
     }
   } else if (lower.indexOf('cloud dir') === 0) {
     if (!cloudRepo && !cloudCustom) return print('Err: сначала введите open cloud <ссылка>', 'err');
-    var folder = raw.substring(9).trim();
+    var folder = raw.substring(9).replace(/^\s+|\s+$/g, '');
     if (!folder || folder === '/') {
       currentDir = '';
     } else if (folder === '..') {
-      var parts = currentDir.split('/').filter(Boolean);
-      parts.pop();
-      currentDir = parts.join('/');
+      var parts = currentDir.split('/');
+      var cleanParts = [];
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i]) cleanParts.push(parts[i]);
+      }
+      cleanParts.pop();
+      currentDir = cleanParts.join('/');
     } else {
       folder = folder.replace(/^\/+|\/+$/g, '');
       currentDir = currentDir ? (currentDir + '/' + folder) : folder;
@@ -147,7 +148,7 @@ function runCmd(e) {
     print('Текущая папка: /' + currentDir, 'sys');
     doCloudPull('');
   } else if (lower.indexOf('cloud pull') === 0) {
-    var target = raw.substring(10).trim();
+    var target = raw.substring(10).replace(/^\s+|\s+$/g, '');
     if (target.indexOf('http://') === 0 || target.indexOf('https://') === 0) {
       pullDirectUrl(target);
       return;
@@ -158,12 +159,12 @@ function runCmd(e) {
     if (!cloudRepo) return print('Err: команда работает с open cloud <github_repo>', 'err');
     doCloudAccounts();
   } else if (lower.indexOf('cloud info ') === 0) {
-    var site = raw.substring(11).trim();
+    var site = raw.substring(11).replace(/^\s+|\s+$/g, '');
     if (site.indexOf('http') !== 0) site = 'https://' + site;
     startCloudInfo(site);
   } else if (lower.indexOf('url to server ') === 0) {
-    var site = raw.substring(14).trim();
-    doUrlToServer(site);
+    var site2 = raw.substring(14).replace(/^\s+|\s+$/g, '');
+    doUrlToServer(site2);
   } else {
     print('Неизвестная команда. Введите help', 'err');
   }
@@ -182,7 +183,6 @@ function httpGet(url, cb) {
   xhr.send();
 }
 
-// Вытягивание списка файлов или содержимого файла из GitHub API
 function doCloudPull(file) {
   if (cloudRepo) {
     var path = currentDir;
@@ -194,7 +194,7 @@ function doCloudPull(file) {
       if (err) return print('Err: ' + err, 'err');
       try {
         var data = JSON.parse(text);
-        if (Array.isArray(data)) {
+        if (data instanceof Array) {
           if (data.length === 0) return print('(Папка пуста)');
           for (var i = 0; i < data.length; i++) {
             var item = data[i];
@@ -221,7 +221,6 @@ function doCloudPull(file) {
 
 function pullDirectUrl(url) {
   print('Загрузка ' + url + '...');
-  // Используем публичный CORS-прокси allorigins, чтобы читать любые сайты без Node.js
   var proxy = 'https://allorigins.win' + encodeURIComponent(url);
   httpGet(proxy, function(err, data) {
     if (err) print('Err: ' + err, 'err');
@@ -229,7 +228,6 @@ function pullDirectUrl(url) {
   });
 }
 
-// Подсчёт аккаунтов (участников репозитория) через GitHub API
 function doCloudAccounts() {
   print('Считаю аккаунты в ' + cloudRepo + '...');
   httpGet('https://github.com' + cloudRepo + '/contributors?per_page=100', function(err, text) {
@@ -246,14 +244,12 @@ function doCloudAccounts() {
   });
 }
 
-// Мониторинг сайта каждые 0.5 сек + запрос реального SSL-издателя через crt.sh
 function startCloudInfo(target) {
   var host = target.replace(/^https?:\/\//, '').split('/')[0];
   var isHttps = target.indexOf('https://') === 0;
   var sslIssuer = isHttps ? 'Поиск в базе SSL...' : 'Нет (HTTP)';
   var sslValid = '';
 
-  // Один раз запрашиваем реальный сертификат сайта из открытой базы crt.sh
   if (isHttps) {
     httpGet('https://crt.sh' + encodeURIComponent(host) + '&output=json', function(err, text) {
       if (!err && text) {
@@ -277,14 +273,14 @@ function startCloudInfo(target) {
   }
 
   function tick() {
-    var t0 = Date.now();
+    var t0 = new Date().getTime();
     var img = new Image();
     var done = false;
 
     function finish(ok) {
       if (done || !monitorTimer) return;
       done = true;
-      var ping = Date.now() - t0;
+      var ping = new Date().getTime() - t0;
       var load = ok ? Math.min(100, Math.max(1, Math.round(ping / 8))) : 100;
 
       clearScreen();
@@ -306,13 +302,14 @@ function startCloudInfo(target) {
   tick();
   monitorTimer = setInterval(tick, 500);
 }
-// Поиск реального сервера и хостинга под сайтом без бэкенда
+
 function doUrlToServer(site) {
-var host = site.replace(/^https?:///, '').split('/')[0];
-print('Ищу сервер для ' + host + '...');
-httpGet('dns.google' + encodeURIComponent(host) + '&type=A', function(err, text) {
-if (err) return print('DNS Err: ' + err, 'err');
-try {
+  var host = site.replace(/^https?:\/\//, '').split('/')[0];
+  print('Ищу сервер для ' + host + '...');
+
+  httpGet('https://dns.google' + encodeURIComponent(host) + '&type=A', function(err, text) {
+    if (err) return print('DNS Err: ' + err, 'err');
+    try {
 var res = JSON.parse(text);
 var ip = '';
 print('Домен: ' + host, 'sys');
@@ -328,7 +325,6 @@ print('CNAME (Алиас): ' + a.data);
 }
 }
 if (!ip) return print('IP-адрес не найден', 'err');
-// Узнаём провайдера/дата-центр по найденному IP
 httpGet('ipwho.is' + ip, function(e2, geoText) {
 if (!e2 && geoText) {
 try {
